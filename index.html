@@ -39,7 +39,6 @@
   </style>
 </head>
 <body>
-
 <div class="topbar">
   <h1 id="brandHeader">AI Desk 24/7</h1>
   <div class="nav-btns">
@@ -48,7 +47,6 @@
     <button id="btnSetup" onclick="showView('setup')">Switch Business</button>
   </div>
 </div>
-
 <div class="container">
   <div id="view-caller" class="view active">
     <div class="phone-card">
@@ -65,7 +63,6 @@
       </div>
     </div>
   </div>
-
   <div id="view-dash" class="view">
     <div class="report-box">
       <div style="font-size:12px; color:#38bdf8; font-weight:800;">TODAY'S SALES & ENQUIRY REPORT</div>
@@ -75,7 +72,6 @@
     <h2 style="margin:0 0 6px;">Booked Appointments & Follow-Ups</h2>
     <div id="leadsList"></div>
   </div>
-
   <div id="view-setup" class="view form-box">
     <h2 style="margin:0 0 6px;">Select Business Category</h2>
     <p style="margin:0 0 10px; font-size:13px; color:#94a3b8;">1. Choose a business below, then 2. Tap Activate:</p>
@@ -87,11 +83,8 @@
       <button class="preset-btn" id="pre-hotel" onclick="pickPreset('hotel')">Hotel & Resort</button>
       <button class="preset-btn" id="pre-car" onclick="pickPreset('car')">Car Dealership</button>
     </div>
-
     <button class="call-btn" onclick="activateSelectedPreset()">Activate Selected AI Receptionist</button>
-
     <button id="unlockEditorBtn" class="call-btn blue" onclick="unlockPriceEditor()">Owner Only: Edit Prices, Details & Client Link</button>
-
     <div id="secretEditorBox" style="display:none; margin-top:16px; border-top:1px solid #334155; padding-top:12px;">
       <label>Business / Clinic Name</label>
       <input id="inName" />
@@ -111,7 +104,6 @@
     </div>
   </div>
 </div>
-
 <script>
   const PRESETS = {
     clinic: { name: "Doon Care Clinic", type: "Hospital & Clinic", city: "Doiwala, Dehradun", leadName: "Dr. Sharma", timings: "Mon to Sat, 9 AM to 8 PM", services: "General OPD ₹300, Dental Checkup ₹300, Blood Test ₹999" },
@@ -121,11 +113,9 @@
     hotel: { name: "PineView Boutique Hotel", type: "Hotel & Stay", city: "Dehradun–Rishikesh Road", leadName: "Front Desk", timings: "24 Hours Check-in", services: "Deluxe Room ₹2,499/night, Family Suite ₹4,299/night" },
     car: { name: "Uttarakhand Auto Hub", type: "Car Dealership", city: "Haridwar Road, Dehradun", leadName: "Sales Team", timings: "Mon to Sun, 9:30 AM to 7 PM", services: "Free Home Test Drive, New Car Booking, Periodic Service ₹2,999" }
   };
-
   const params = new URLSearchParams(window.location.search);
   let business = JSON.parse(localStorage.getItem("ai_desk_biz") || "null") || PRESETS.clinic;
   let chosenKey = "clinic";
-
   if (params.get("name")) {
     business = {
       name: params.get("name"),
@@ -137,3 +127,238 @@
     };
     document.getElementById("btnSetup").style.display = "none";
   }
+  }
+
+  let leads = JSON.parse(localStorage.getItem("ai_desk_leads") || "[]");
+  let history = [];
+  let enquiriesCount = 0;
+  let inCall = false;
+  let seconds = 0;
+  let timerInt = null;
+  let adminUnlocked = false;
+
+  function pickPreset(key) {
+    chosenKey = key;
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("selected"));
+    document.getElementById("pre-" + key).classList.add("selected");
+  }
+
+  function activateSelectedPreset() {
+    business = { ...PRESETS[chosenKey] };
+    localStorage.setItem("ai_desk_biz", JSON.stringify(business));
+    history = [];
+    document.getElementById("transcript").innerHTML = "";
+    renderBusiness();
+    showView("caller");
+  }
+
+  function unlockPriceEditor() {
+    if (!adminUnlocked) {
+      const pin = prompt("Enter Owner PIN to edit prices & details:");
+      if (pin !== "1313") {
+        alert("Access Denied — Owner Only!");
+        return;
+      }
+      adminUnlocked = true;
+    }
+    document.getElementById("secretEditorBox").style.display = "block";
+    document.getElementById("unlockEditorBtn").style.display = "none";
+  }
+
+  function renderBusiness() {
+    document.getElementById("brandHeader").textContent = business.name;
+    document.getElementById("dispCategory").textContent = business.type.toUpperCase();
+    document.getElementById("dispBizName").textContent = business.name;
+    document.getElementById("dispBizSub").textContent = `${business.city} • ${business.timings}`;
+    document.getElementById("inName").value = business.name;
+    document.getElementById("inType").value = business.type;
+    document.getElementById("inCity").value = business.city;
+    document.getElementById("inLead").value = business.leadName;
+    document.getElementById("inTimings").value = business.timings;
+    document.getElementById("inServices").value = business.services;
+    renderLeads();
+  }
+
+  function saveBusiness() {
+    business = {
+      name: document.getElementById("inName").value.trim(),
+      type: document.getElementById("inType").value.trim(),
+      city: document.getElementById("inCity").value.trim(),
+      leadName: document.getElementById("inLead").value.trim(),
+      timings: document.getElementById("inTimings").value.trim(),
+      services: document.getElementById("inServices").value.trim()
+    };
+    localStorage.setItem("ai_desk_biz", JSON.stringify(business));
+    history = [];
+    document.getElementById("transcript").innerHTML = "";
+    renderBusiness();
+    showView("caller");
+  }
+
+  function copyClientLink() {
+    saveBusiness();
+    const q = new URLSearchParams({
+      name: business.name,
+      type: business.type,
+      city: business.city,
+      doctor: business.leadName,
+      timings: business.timings,
+      services: business.services
+    });
+    const fullUrl = `${window.location.origin}${window.location.pathname}?${q.toString()}`;
+    navigator.clipboard.writeText(fullUrl);
+    document.getElementById("linkMsg").textContent = "Copied Client Magic Link! Send this to the owner: " + fullUrl;
+  }
+
+  function showView(v) {
+    if (v === "dash" && !adminUnlocked) {
+      const pin = prompt("Enter Owner PIN to view booked leads:");
+      if (pin !== "1313") {
+        alert("Access Denied — Owner Only!");
+        return;
+      }
+      adminUnlocked = true;
+    }
+    document.querySelectorAll(".view").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll(".nav-btns button").forEach(b => b.classList.remove("active"));
+    document.getElementById("view-" + v).classList.add("active");
+    document.getElementById("btn" + v.charAt(0).toUpperCase() + v.slice(1)).classList.add("active");
+  }
+
+  function addBubble(role, text) {
+    const box = document.getElementById("transcript");
+    const div = document.createElement("div");
+    div.className = "bubble " + role;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function speakAndListen(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    window._currentUtter = new SpeechSynthesisUtterance(text);
+    window._currentUtter.lang = "en-IN";
+    window._currentUtter.rate = 0.98;
+    window._currentUtter.onend = () => {
+      if (inCall) setTimeout(() => listenOnce(), 300);
+    };
+    window.speechSynthesis.speak(window._currentUtter);
+  }
+
+  function listenOnce() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || !inCall) return;
+    const rec = new SR();
+    rec.lang = "en-IN";
+    document.getElementById("callStatus").textContent = "Listening to you... Speak now";
+    rec.onresult = (e) => { processMessage(e.results[0][0].transcript, true); };
+    rec.onerror = () => { if (inCall) document.getElementById("callStatus").textContent = "Call Connected • Type or speak again"; };
+    rec.start();
+  }
+
+  function toggleCall() {
+    const btn = document.getElementById("callToggleBtn");
+    if (!inCall) {
+      inCall = true;
+      seconds = 0;
+      history = [];
+      btn.textContent = "End Voice Call";
+      btn.classList.add("end");
+      timerInt = setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+        const s = String(seconds % 60).padStart(2, "0");
+        document.getElementById("callStatus").textContent = `Connected • ${m}:${s}`;
+      }, 1000);
+      const greeting = `Hello! Welcome to ${business.name}. How may I help you today?`;
+      addBubble("ai", greeting);
+      speakAndListen(greeting);
+    } else {
+      inCall = false;
+      clearInterval(timerInt);
+      window.speechSynthesis.cancel();
+      btn.textContent = "Tap to Call AI Receptionist";
+      btn.classList.remove("end");
+      document.getElementById("callStatus").textContent = "Call Ended • Ready Anytime";
+    }
+  }
+
+  async function processMessage(msg, voiceMode) {
+    if (!msg.trim()) return;
+    enquiriesCount++;
+    addBubble("user", msg);
+    history.push("Caller: " + msg);
+    document.getElementById("callStatus").textContent = "AI Receptionist thinking...";
+
+    try {
+      const res = await fetch("/.netlify/functions/receptionist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg, history, business })
+      });
+      const data = await res.json();
+      let reply = data.reply || "Could you repeat that please?";
+
+      const match = reply.match(/\[BOOKED\|name=(.*?)\|phone=(.*?)\|service=(.*?)\|time=(.*?)\]/i);
+      if (match) {
+        leads.unshift({
+          name: match[1].trim(),
+          phone: match[2].trim(),
+          service: match[3].trim(),
+          time: match[4].trim(),
+          biz: business.name,
+          created: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        localStorage.setItem("ai_desk_leads", JSON.stringify(leads));
+        history = [];
+        reply = reply.replace(match[0], "").trim();
+      } else {
+        history.push("Receptionist: " + reply);
+      }
+
+      renderLeads();
+      addBubble("ai", reply);
+      if (voiceMode && inCall) speakAndListen(reply);
+      else document.getElementById("callStatus").textContent = "Ready for Free Internet Voice Call";
+    } catch (e) {
+      addBubble("ai", "Sorry, network glitch. Please try again.");
+    }
+  }
+
+  function sendChat() {
+    const inp = document.getElementById("textInput");
+    processMessage(inp.value, false);
+    inp.value = "";
+  }
+
+  function openWhatsApp(phone, text) {
+    const base = ["https://wa", ".", "me/"].join("");
+    window.open(`${base}${phone}?text=${encodeURIComponent(text)}`, "_blank");
+  }
+
+  function sendDailyReport() {
+    const summary = `Daily AI Desk Report for ${business.name}: ${enquiriesCount} enquiries handled today and ${leads.length} total confirmed bookings.`;
+    openWhatsApp("", summary);
+  }
+
+  function renderLeads() {
+    document.getElementById("leadCount").textContent = leads.length;
+    document.getElementById("dailyStats").textContent = `${enquiriesCount} Enquiries Handled • ${leads.length} Confirmed Bookings`;
+    const list = document.getElementById("leadsList");
+    if (!leads.length) {
+      list.innerHTML = `<div class="lead-card">No bookings yet. Test booking an appointment on the Call AI tab!</div>`;
+      return;
+    }
+    list.innerHTML = leads.map(l => {
+      const cleanPhone = l.phone.replace(/\D/g, "");
+      const confirmMsg = `Hi ${l.name}, your booking at ${l.biz} for ${l.service} at ${l.time} is confirmed!`;
+      const followMsg = `Hi ${l.name}, just checking in from ${l.biz} regarding your ${l.service} slot at ${l.time}. Reply if you need any help!`;
+      return `<div class="lead-card"><strong>${l.name}</strong> • ${l.phone} <span style="float:right;font-size:11px;color:#94a3b8;">${l.created}</span><div style="font-size:12px;color:#38bdf8;margin-top:2px;">${l.biz}</div><div style="font-size:13px;color:#cbd5e1;margin-top:4px;">Service: <strong>${l.service}</strong> | Slot: <strong>${l.time}</strong></div><button class="wa-btn" onclick="openWhatsApp('91${cleanPhone}', '${confirmMsg.replace(/'/g, "\\'")}')">Confirm</button><button class="wa-btn followup" onclick="openWhatsApp('91${cleanPhone}', '${followMsg.replace(/'/g, "\\'")}')">Follow Up</button></div>`;
+    }).join("");
+  }
+
+  renderBusiness();
+</script>
+</body>
+</html>

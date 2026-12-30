@@ -210,12 +210,16 @@
   }
 
   function speakAndListen(text) {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.03;
-    u.onend = () => { if (inCall) listenOnce(); };
-    window.speechSynthesis.speak(u);
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  window._currentUtter = new SpeechSynthesisUtterance(text);
+  window._currentUtter.lang = "en-IN";
+  window._currentUtter.rate = 0.98;
+  window._currentUtter.onend = () => {
+    if (inCall) setTimeout(() => listenOnce(), 300);
+  };
+  window.speechSynthesis.speak(window._currentUtter);
+}
   }
 
   function listenOnce() {

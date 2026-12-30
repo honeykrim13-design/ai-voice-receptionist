@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Desk 24/7 — Universal AI Voice & Chat Receptionist</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding-bottom: 40px; }
+    .topbar { background: #1e293b; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    .topbar h1 { margin: 0; font-size: 16px; color: #38bdf8; }
+    .nav-btns button { background: #334155; color: #fff; border: none; padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-left: 5px; }
+    .nav-btns button.active { background: #16a34a; }
+    .container { max-width: 560px; margin: 18px auto; padding: 0 14px; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .phone-card { background: linear-gradient(180deg, #1e293b, #0f172a); border: 1px solid #334155; border-radius: 24px; padding: 22px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.4); }
+    .badge { display: inline-block; background: rgba(22,163,74,0.2); color: #4ade80; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .avatar { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #16a34a, #0ea5e9); margin: 12px auto; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; box-shadow: 0 0 0 8px rgba(22,163,74,0.15); }
+    .timer { font-size: 13px; color: #94a3b8; font-weight: 700; margin: 6px 0 12px; }
+    .call-btn { background: #16a34a; color: #fff; border: none; padding: 14px 24px; border-radius: 999px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; box-shadow: 0 6px 20px rgba(22,163,74,0.35); }
+    .call-btn.end { background: #dc2626; box-shadow: 0 6px 20px rgba(220,38,38,0.35); }
+    .transcript { background: #020617; border: 1px solid #1e293b; border-radius: 16px; height: 230px; overflow-y: auto; padding: 12px; margin-top: 14px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+    .bubble { padding: 9px 13px; border-radius: 12px; font-size: 13px; line-height: 1.45; max-width: 85%; }
+    .bubble.ai { background: #1e293b; color: #e2e8f0; align-self: flex-start; }
+    .bubble.user { background: #0284c7; color: #fff; align-self: flex-end; }
+    .chat-row { display: flex; gap: 8px; margin-top: 10px; }
+    .chat-row input, .form-box input, .form-box textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; }
+    .chat-row button { background: #0ea5e9; color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .preset-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .preset-btn { background: #334155; color: #e2e8f0; border: 1px solid #475569; padding: 7px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .preset-btn:hover { background: #0284c7; color: #fff; }
+    .lead-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; margin-top: 10px; }
+    .wa-btn { display: inline-block; background: #16a34a; color: #fff; text-decoration: none; padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; margin-top: 8px; cursor: pointer; border: none; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin: 10px 0 4px; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>AI Desk 24/7</h1>
+  <div class="nav-btns">
+    <button id="btnCaller" class="active" onclick="showView('caller')">Call AI</button>
+    <button id="btnDash" onclick="showView('dash')">Leads (<span id="leadCount">0</span>)</button>
+    <button id="btnSetup" onclick="showView('setup')">Switch Business</button>
+  </div>
+</div>
+
+<div class="container">
+  <div id="view-caller" class="view active">
+    <div class="phone-card">
+      <span class="badge" id="dispCategory">HOSPITAL & CLINIC</span>
+      <div class="avatar">AI</div>
+      <h2 id="dispBizName" style="margin:4px 0;">Doon Care Multispeciality Clinic</h2>
+      <p id="dispBizSub" style="margin:0; font-size:13px; color:#94a3b8;">Doiwala, Dehradun • Mon–Sat 9 AM – 8 PM</p>
+      <div class="timer" id="callStatus">Ready for Free Internet Voice Call</div>
+      <button id="callToggleBtn" class="call-btn" onclick="toggleCall()">Tap to Call AI Receptionist</button>
+      <div class="transcript" id="transcript"></div>
+      <div class="chat-row">
+        <input type="text" id="textInput" placeholder="Or type enquiry / book slot..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-dash" class="view">
+    <h2 style="margin:0 0 6px;">Booked Appointments & Enquiries</h2>
+    <p style="margin:0 0 12px; font-size:13px; color:#94a3b8;">Every customer booked across any business appears here automatically.</p>
+    <div id="leadsList"></div>
+  </div>
+
+  <div id="view-setup" class="view form-box">
+    <h2 style="margin:0 0 6px;">1-Tap Industry Switcher</h2>
+    <p style="margin:0 0 10px; font-size:13px; color:#94a3b8;">Tap any industry to load a ready-made AI Receptionist, or type custom details below:</p>
+    <div class="preset-grid">
+      <button class="preset-btn" onclick="applyPreset('clinic')">Hospital / Clinic</button>
+      <button class="preset-btn" onclick="applyPreset('coaching')">Coaching Institute</button>
+      <button class="preset-btn" onclick="applyPreset('salon')">Salon & Spa</button>
+      <button class="preset-btn" onclick="applyPreset('realestate')">Real Estate</button>
+      <button class="preset-btn" onclick="applyPreset('hotel')">Hotel & Resort</button>
+      <button class="preset-btn" onclick="applyPreset('car')">Car Dealership</button>
+    </div>
+
+    <label>Business Name</label>
+    <input id="inName" />
+    <label>Business Category</label>
+    <input id="inType" />
+    <label>City / Location</label>
+    <input id="inCity" />
+    <label>Owner / Manager / Doctor Name</label>
+    <input id="inLead" />
+    <label>Opening Timings</label>
+    <input id="inTimings" />
+    <label>Services, Courses, Rooms & Prices</label>
+    <textarea id="inServices" rows="3"></textarea>
+    <button class="call-btn" style="margin-top:14px;" onclick="saveBusiness()">Activate This AI Receptionist</button>
+  </div>
+</div>
+
+<script>
+  const PRESETS = {
+    clinic: {
+      name: "Doon Care Multispeciality Clinic",
+      type: "Hospital & Clinic",
+      city: "Doiwala, Dehradun",
+      leadName: "Dr. Verma",
+      timings: "Mon to Sat, 9 AM to 8 PM",
+      services: "General OPD ₹300, Dental Checkup ₹300, Blood Test Package ₹999, Pediatric Consultation ₹400"
+    },
+    coaching: {
+      name: "Apex Scholars Coaching Institute",
+      type: "Coaching Institute",
+      city: "Dehradun, Uttarakhand",
+      leadName: "Mr. Rawat (Director)",
+      timings: "Mon to Sat, 8 AM to 7 PM",
+      services: "Class 10 Board Crash Course ₹1,999/mo, Class 12 PCM/PCB ₹2,499/mo, NEET/JEE Foundation Free Demo Class"
+    },
+    salon: {
+      name: "GlowStudio Unisex Salon & Spa",
+      type: "Salon & Beauty Studio",
+      city: "Rajpur Road, Dehradun",
+      leadName: "Riya (Senior Stylist)",
+      timings: "All Days, 10 AM to 8:30 PM",
+      services: "Haircut & Styling ₹399, Facial & Cleanup ₹999, Keratin Treatment ₹2,999, Bridal Makeup ₹8,999"
+    },
+    realestate: {
+      name: "Himalaya Heights Properties",
+      type: "Real Estate Agency",
+      city: "Doiwala & Dehradun",
+      leadName: "Mr. Joshi",
+      timings: "All Days, 9:30 AM to 7 PM",
+      services: "2BHK Flats from ₹38 Lakh, Residential Plots from ₹22,000/sq yd, Free Sunday Site Visit"
+    },
+    hotel: {
+      name: "PineView Boutique Hotel & Stay",
+      type: "Hotel & Hospitality",
+      city: "Dehradun–Rishikesh Highway",
+      leadName: "Front Desk Manager",
+      timings: "24 Hours Check-in Available",
+      services: "Deluxe Room ₹2,499/night with Breakfast, Family Suite ₹4,299/night, Free Airport Pickup"
+    },
+    car: {
+      name: "Uttarakhand Auto Hub",
+      type: "Car Dealership & Service",
+      city: "Haridwar Road, Dehradun",
+      leadName: "Sales Advisor",
+      timings: "Mon to Sun, 9:30 AM to 7 PM",
+      services: "Free Home Test Drive, New SUV & Hatchback Bookings, Periodic Car Service from ₹2,999"
+    }
+  };
+
+  let business = JSON.parse(localStorage.getItem("ai_desk_biz") || "null") || PRESETS.clinic;
+  let leads = JSON.parse(localStorage.getItem("ai_desk_leads") || "[]");
+  let history = [];
+  let inCall = false;
+  let seconds = 0;
+  let timerInt = null;
+
+  function applyPreset(key) {
+    business = { ...PRESETS[key] };
+    localStorage.setItem("ai_desk_biz", JSON.stringify(business));
+    history = [];
+    document.getElementById("transcript").innerHTML = "";
+    renderBusiness();
+  }
+
+  function renderBusiness() {
+    document.getElementById("dispCategory").textContent = business.type.toUpperCase();
+    document.getElementById("dispBizName").textContent = business.name;
+    document.getElementById("dispBizSub").textContent = `${business.city} • ${business.timings}`;
+    document.getElementById("inName").value = business.name;
+    document.getElementById("inType").value = business.type;
+    document.getElementById("inCity").value = business.city;
+    document.getElementById("inLead").value = business.leadName;
+    document.getElementById("inTimings").value = business.timings;
+    document.getElementById("inServices").value = business.services;
+    renderLeads();
+  }
+
+  function saveBusiness() {
+    business = {
+      name: document.getElementById("inName").value.trim(),
+      type: document.getElementById("inType").value.trim(),
+      city: document.getElementById("inCity").value.trim(),
+      leadName: document.getElementById("inLead").value.trim(),
+      timings: document.getElementById("inTimings").value.trim(),
+      services: document.getElementById("inServices").value.trim()
+    };
+    localStorage.setItem("ai_desk_biz", JSON.stringify(business));
+    history = [];
+    document.getElementById("transcript").innerHTML = "";
+    renderBusiness();
+    showView("caller");
+  }
+
+  function showView(v) {
+    document.querySelectorAll(".view").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll(".nav-btns button").forEach(b => b.classList.remove("active"));
+    document.getElementById("view-" + v).classList.add("active");
+    document.getElementById("btn" + v.charAt(0).toUpperCase() + v.slice(1)).classList.add("active");
+  }
+
+  function addBubble(role, text) {
+    const box = document.getElementById("transcript");
+    const div = document.createElement("div");
+    div.className = "bubble " + role;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function speakAndListen(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.03;
+    u.onend = () => { if (inCall) listenOnce(); };
+    window.speechSynthesis.speak(u);
+  }
+
+  function listenOnce() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || !inCall) return;
+    const rec = new SR();
+    rec.lang = "en-IN";
+    document.getElementById("callStatus").textContent = "Listening to you... Speak now";
+    rec.onresult = (e) => {
+      const spoken = e.results[0][0].transcript;
+      processMessage(spoken, true);
+    };
+    rec.onerror = () => {
+      if (inCall) document.getElementById("callStatus").textContent = "Call Connected • Type or speak again";
+    };
+    rec.start();
+  }
+
+  function toggleCall() {
+    const btn = document.getElementById("callToggleBtn");
+    if (!inCall) {
+      inCall = true;
+      seconds = 0;
+      btn.textContent = "End Voice Call";
+      btn.classList.add("end");
+      timerInt = setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+        const s = String(seconds % 60).padStart(2, "0");
+        document.getElementById("callStatus").textContent = `Connected • ${m}:${s}`;
+      }, 1000);
+      const greeting = `Hello! Welcome to ${business.name}. How may I help you today?`;
+      addBubble("ai", greeting);
+      speakAndListen(greeting);
+    } else {
+      inCall = false;
+      clearInterval(timerInt);
+      window.speechSynthesis.cancel();
+      btn.textContent = "Tap to Call AI Receptionist";
+      btn.classList.remove("end");
+      document.getElementById("callStatus").textContent = "Call Ended • Ready Anytime";
+    }
+  }
+
+  async function processMessage(msg, voiceMode) {
+    if (!msg.trim()) return;
+    addBubble("user", msg);
+    history.push("Caller: " + msg);
+    document.getElementById("callStatus").textContent = "AI Receptionist thinking...";
+
+    try {
+      const res = await fetch("/.netlify/functions/receptionist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg, history, business })
+      });
+      const data = await res.json();
+      let reply = data.reply || "Could you repeat that please?";
+
+      const match = reply.match(/\[BOOKED\|name=(.*?)\|phone=(.*?)\|service=(.*?)\|time=(.*?)\]/i);
+      if (match) {
+        leads.unshift({
+          name: match[1].trim(),
+          phone: match[2].trim(),
+          service: match[3].trim(),
+          time: match[4].trim(),
+          biz: business.name,
+          created: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        localStorage.setItem("ai_desk_leads", JSON.stringify(leads));
+        renderLeads();
+        reply = reply.replace(match[0], "").trim();
+      }
+
+      history.push("Receptionist: " + reply);
+      addBubble("ai", reply);
+      if (voiceMode && inCall) speakAndListen(reply);
+      else document.getElementById("callStatus").textContent = "Ready for Free Internet Voice Call";
+    } catch (e) {
+      addBubble("ai", "Sorry, network glitch. Please try again.");
+    }
+  }
+
+  function sendChat() {
+    const inp = document.getElementById("textInput");
+    processMessage(inp.value, false);
+    inp.value = "";
+  }
+
+  function openWhatsApp(phone, text) {
+    const base = ["https://wa", ".", "me/"].join("");
+    window.open(`${base}${phone}?text=${encodeURIComponent(text)}`, "_blank");
+  }
+
+  function renderLeads() {
+    document.getElementById("leadCount").textContent = leads.length;
+    const list = document.getElementById("leadsList");
+    if (!leads.length) {
+      list.innerHTML = `<div class="lead-card">No bookings yet. Test booking an appointment on the Call AI tab!</div>`;
+      return;
+    }
+    list.innerHTML = leads.map(l => {
+      const cleanPhone = l.phone.replace(/\D/g, "");
+      const waText = `Hi ${l.name}, your booking at ${l.biz} for ${l.service} at ${l.time} is confirmed!`;
+      return `<div class="lead-card"><strong>${l.name}</strong> • ${l.phone} <span style="float:right;font-size:11px;color:#94a3b8;">${l.created}</span><div style="font-size:12px;color:#38bdf8;margin-top:2px;">${l.biz}</div><div style="font-size:13px;color:#cbd5e1;margin-top:4px;">Service: <strong>${l.service}</strong> | Slot: <strong>${l.time}</strong></div><button class="wa-btn" onclick="openWhatsApp('${cleanPhone}', '${waText.replace(/'/g, "\\'")}')">Send WhatsApp Confirmation →</button></div>`;
+    }).join("");
+  }
+
+  renderBusiness();
+</script>
+</body>
+</html>

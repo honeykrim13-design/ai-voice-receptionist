@@ -20,7 +20,7 @@
     .timer { font-size: 13px; color: #94a3b8; font-weight: 700; margin: 6px 0 12px; }
     .call-btn { background: #16a34a; color: #fff; border: none; padding: 13px 22px; border-radius: 999px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; box-shadow: 0 6px 20px rgba(22,163,74,0.35); }
     .call-btn.end { background: #dc2626; box-shadow: 0 6px 20px rgba(220,38,38,0.35); }
-    .call-btn.blue { background: #0284c7; box-shadow: none; border-radius: 12px; margin-top: 10px; }
+    .call-btn.blue { background: #0284c7; box-shadow: none; border-radius: 12px; margin-top: 12px; }
     .transcript { background: #020617; border: 1px solid #1e293b; border-radius: 16px; height: 220px; overflow-y: auto; padding: 12px; margin-top: 14px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
     .bubble { padding: 9px 13px; border-radius: 12px; font-size: 13px; line-height: 1.45; max-width: 85%; }
     .bubble.ai { background: #1e293b; color: #e2e8f0; align-self: flex-start; }
@@ -29,8 +29,8 @@
     .chat-row input, .form-box input, .form-box textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; }
     .chat-row button { background: #0ea5e9; color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
     .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
-    .preset-btn { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 14px 12px; border-radius: 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
-    .preset-btn:hover { background: #0284c7; border-color: #38bdf8; }
+    .preset-btn { background: #1e293b; color: #f8fafc; border: 2px solid #334155; padding: 14px 12px; border-radius: 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .preset-btn.selected { background: #0284c7; border-color: #38bdf8; }
     .lead-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; margin-top: 10px; }
     .report-box { background: linear-gradient(135deg, #1e293b, #0f172a); border: 1px solid #0284c7; border-radius: 14px; padding: 14px; margin-bottom: 14px; }
     .wa-btn { display: inline-block; background: #16a34a; color: #fff; padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; margin-top: 8px; margin-right: 6px; cursor: pointer; border: none; }
@@ -78,15 +78,17 @@
 
   <div id="view-setup" class="view form-box">
     <h2 style="margin:0 0 6px;">Select Business Category</h2>
-    <p style="margin:0 0 10px; font-size:13px; color:#94a3b8;">Tap any business below to test its 24/7 AI Voice Receptionist:</p>
+    <p style="margin:0 0 10px; font-size:13px; color:#94a3b8;">1. Choose a business below, then 2. Tap Activate:</p>
     <div class="preset-grid">
-      <button class="preset-btn" onclick="selectAndOpen('clinic')">Hospital / Clinic</button>
-      <button class="preset-btn" onclick="selectAndOpen('coaching')">Coaching Institute</button>
-      <button class="preset-btn" onclick="selectAndOpen('salon')">Salon & Spa</button>
-      <button class="preset-btn" onclick="selectAndOpen('realestate')">Real Estate</button>
-      <button class="preset-btn" onclick="selectAndOpen('hotel')">Hotel & Resort</button>
-      <button class="preset-btn" onclick="selectAndOpen('car')">Car Dealership</button>
+      <button class="preset-btn selected" id="pre-clinic" onclick="pickPreset('clinic')">Hospital / Clinic</button>
+      <button class="preset-btn" id="pre-coaching" onclick="pickPreset('coaching')">Coaching Institute</button>
+      <button class="preset-btn" id="pre-salon" onclick="pickPreset('salon')">Salon & Spa</button>
+      <button class="preset-btn" id="pre-realestate" onclick="pickPreset('realestate')">Real Estate</button>
+      <button class="preset-btn" id="pre-hotel" onclick="pickPreset('hotel')">Hotel & Resort</button>
+      <button class="preset-btn" id="pre-car" onclick="pickPreset('car')">Car Dealership</button>
     </div>
+
+    <button class="call-btn" onclick="activateSelectedPreset()">Activate Selected AI Receptionist</button>
 
     <button id="unlockEditorBtn" class="call-btn blue" onclick="unlockPriceEditor()">Owner Only: Edit Prices, Details & Client Link</button>
 
@@ -103,7 +105,7 @@
       <input id="inTimings" />
       <label>Services, Courses & Fees</label>
       <textarea id="inServices" rows="3"></textarea>
-      <button class="call-btn" style="margin-top:14px;" onclick="saveBusiness()">Save & Preview Now</button>
+      <button class="call-btn" style="margin-top:14px;" onclick="saveBusiness()">Save Custom Details</button>
       <button class="call-btn blue" onclick="copyClientLink()">Copy Permanent Client Link for This Owner</button>
       <div id="linkMsg" style="font-size:12px; color:#4ade80; margin-top:8px; word-break:break-all;"></div>
     </div>
@@ -122,6 +124,7 @@
 
   const params = new URLSearchParams(window.location.search);
   let business = JSON.parse(localStorage.getItem("ai_desk_biz") || "null") || PRESETS.clinic;
+  let chosenKey = "clinic";
 
   if (params.get("name")) {
     business = {
@@ -134,18 +137,3 @@
     };
     document.getElementById("btnSetup").style.display = "none";
   }
-
-  let leads = JSON.parse(localStorage.getItem("ai_desk_leads") || "[]");
-  let history = [];
-  let enquiriesCount = 0;
-  let inCall = false;
-  let seconds = 0;
-  let timerInt = null;
-  let adminUnlocked = false;
-
-  function selectAndOpen(key) {
-
-    
- 
-
- 

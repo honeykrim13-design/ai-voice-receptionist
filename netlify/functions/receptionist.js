@@ -9,19 +9,20 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "Server API key missing" }) };
   }
 
-  // 1. PURE JAVASCRIPT DIGIT CHECK ON CURRENT MESSAGE
+  // 1. PURE JS CHECK: If user typed/spoke digits that aren't 10 digits (and aren't time/price/class)
   const msgDigits = message.replace(/\+91/g, "").replace(/\D/g, "");
-  if (msgDigits.length > 0 && msgDigits.length !== 10 && !/am|pm|o'clock|rs|rupees|₹|class|10th|12th|2bhk|3bhk/i.test(message)) {
+  const isTimeOrClass = /\b(am|pm|o'clock|rs|rupees|₹|class|10th|12th|11th|9th|2bhk|3bhk)\b/i.test(message);
+  if (msgDigits.length >= 4 && msgDigits.length !== 10 && !isTimeOrClass) {
     return {
       statusCode: 200,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        reply: `That looks like ${msgDigits.length} digits (${msgDigits}). Please share your exact 10-digit Indian mobile number so I can confirm your booking.`
+        reply: `That has ${msgDigits.length} digits. Please share your exact 10-digit mobile number to continue.`
       })
     };
   }
 
-  // 2. FIND VERIFIED 10-DIGIT NUMBER IN CONVERSATION
+  // 2. EXTRACT VERIFIED 10-DIGIT PHONE FROM CONVERSATION
   const allCallerMsgs = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
   let verifiedPhone = "";
   for (let i = allCallerMsgs.length - 1; i >= 0; i--) {
@@ -32,22 +33,34 @@ exports.handler = async function (event) {
     }
   }
 
-  const recentChat = [...(history || []).slice(-8), `Caller: ${message}`].join("\n");
+  // 3. EXTRACT THE LAST QUESTION THE RECEPTIONIST ASKED SO IT NEVER REPEATS IT
+  const aiMsgs = (history || []).filter(l => l.startsWith("Receptionist:"));
+  const lastAiQuestion = aiMsgs.length ? aiMsgs[aiMsgs.length - 1] : "Receptionist: How can I help you?";
+  const recentChat = [...(history || []).slice(-10), `Caller: ${message}`].join("\n");
 
-  const systemPrompt = `You are a polite AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
-FACTS:
+  const systemPrompt = `You are a smart, friendly AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
+BUSINESS FACTS:
 - Timings: ${business.timings}
-- Services & Fees: ${business.services}
-- Doctor/Owner: ${business.leadName}
-- Verified 10-Digit Phone: ${verifiedPhone || "NOT YET PROVIDED"}
+- Services / Courses / Offers & Fees: ${business.services}
+- Owner / Manager / Doctor: ${business.leadName}
+- Verified 10-Digit Mobile Number: ${verifiedPhone || "MISSING"}
 
-RULES:
-1. Keep replies VERY SHORT (max 15 to 20 words, 1–2 short sentences, NO markdown, NO emojis) so voice audio never cuts off.
-2. NEVER repeat a question already answered in Conversation.
-3. Ask ONLY for the next missing item from: [Name, Verified 10-Digit Phone, Service, Preferred Time].
-4. ${verifiedPhone ? `Once Name, Service, and Time are known, confirm briefly and append: [BOOKED|name=CallerName|phone=${verifiedPhone}|service=ServiceName|time=PreferredTime]` : "Ask for their 10-digit mobile number. Do NOT output [BOOKED] yet."}
+CONTEXT:
+- Your previous message was: "${lastAiQuestion}"
+- The caller just replied: "${message}"
 
-Conversation:
+STRICT ANTI-REPEAT & BOOKING RULES:
+1. Acknowledge what the caller just answered in 3–5 words, then IMMEDIATELY move to the NEXT step. NEVER ask the same question twice!
+2. Keep your whole reply under 20 words (1–2 short spoken sentences, NO markdown, NO asterisks, NO emojis).
+3. To book an appointment/demo/visit, collect these 4 items one by one:
+   Step A: Service / Course / Package they want
+   Step B: Preferred Day & Time
+   Step C: Caller's Full Name
+   Step D: Verified 10-Digit Mobile Number (${verifiedPhone ? "ALREADY COLLECTED: " + verifiedPhone + " - DO NOT ASK AGAIN!" : "STILL MISSING - ASK NOW!"})
+4. ONLY when ALL 4 items (Service/Course, Day & Time, Name, AND Verified 10-Digit Phone) are present in the chat below, confirm the booking warmly and append at the very end:
+[BOOKED|name=CallerName|phone=${verifiedPhone}|service=ServiceName|time=PreferredTime]
+
+Full Chat So Far:
 ${recentChat}
 Receptionist:`;
 

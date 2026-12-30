@@ -9,42 +9,43 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "Server API key missing" }) };
   }
 
-  const callerLines = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
-  let validPhone = null;
-  let lastBadDigits = null;
-
-  for (let i = callerLines.length - 1; i >= 0; i--) {
-    const clean = callerLines[i].replace(/^Caller:\s*/i, "").replace(/\+91/g, "").replace(/\D/g, "");
-    if (clean.length === 10) {
-      validPhone = clean;
-      break;
-    } else if (clean.length > 0 && !lastBadDigits) {
-      lastBadDigits = clean;
-    }
+  // 1. PURE JAVASCRIPT DIGIT CHECK ON CURRENT MESSAGE
+  const msgDigits = message.replace(/\+91/g, "").replace(/\D/g, "");
+  if (msgDigits.length > 0 && msgDigits.length !== 10 && !/am|pm|o'clock|rs|rupees|₹|class|10th|12th|2bhk|3bhk/i.test(message)) {
+    return {
+      statusCode: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reply: `That looks like ${msgDigits.length} digits (${msgDigits}). Please share your exact 10-digit Indian mobile number so I can confirm your booking.`
+      })
+    };
   }
 
-  let phoneRule = "PHONE STATUS: Not provided yet. Ask for their 10-digit mobile number.";
-  if (validPhone) {
-    phoneRule = `PHONE STATUS: VALID 10-DIGIT NUMBER CONFIRMED BY SYSTEM = ${validPhone}. NEVER say it has 9 digits! Accept ${validPhone} immediately and confirm the booking!`;
-  } else if (lastBadDigits) {
-    phoneRule = `PHONE STATUS: INVALID (${lastBadDigits} has ${lastBadDigits.length} digits). Tell the caller they entered ${lastBadDigits.length} digits and ask for all 10 digits. Do NOT output [BOOKED] yet.`;
+  // 2. FIND VERIFIED 10-DIGIT NUMBER IN CONVERSATION
+  const allCallerMsgs = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
+  let verifiedPhone = "";
+  for (let i = allCallerMsgs.length - 1; i >= 0; i--) {
+    const d = allCallerMsgs[i].replace(/^Caller:\s*/i, "").replace(/\+91/g, "").replace(/\D/g, "");
+    if (d.length === 10) {
+      verifiedPhone = d;
+      break;
+    }
   }
 
   const recentChat = [...(history || []).slice(-8), `Caller: ${message}`].join("\n");
 
-  const systemPrompt = `You are a polite, sharp AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
-BUSINESS FACTS:
+  const systemPrompt = `You are a polite AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
+FACTS:
 - Timings: ${business.timings}
 - Services & Fees: ${business.services}
 - Doctor/Owner: ${business.leadName}
+- Verified 10-Digit Phone: ${verifiedPhone || "NOT YET PROVIDED"}
 
-${phoneRule}
-
-STRICT RULES:
-1. NEVER repeat a question already answered in the Conversation.
-2. Reply in 1–2 short spoken sentences (NO markdown, NO asterisks, NO emojis). Match caller's language (English or Hinglish).
-3. Collect all 4 items: [Name, Verified 10-Digit Phone, Service, Preferred Time].
-4. ${validPhone ? `Once Name, Service, and Time are known, confirm warmly and append: [BOOKED|name=CallerName|phone=${validPhone}|service=ServiceName|time=PreferredTime]` : "Do NOT confirm booking or output [BOOKED] yet."}
+RULES:
+1. Keep replies VERY SHORT (max 15 to 20 words, 1–2 short sentences, NO markdown, NO emojis) so voice audio never cuts off.
+2. NEVER repeat a question already answered in Conversation.
+3. Ask ONLY for the next missing item from: [Name, Verified 10-Digit Phone, Service, Preferred Time].
+4. ${verifiedPhone ? `Once Name, Service, and Time are known, confirm briefly and append: [BOOKED|name=CallerName|phone=${verifiedPhone}|service=ServiceName|time=PreferredTime]` : "Ask for their 10-digit mobile number. Do NOT output [BOOKED] yet."}
 
 Conversation:
 ${recentChat}
@@ -63,7 +64,7 @@ Receptionist:`;
     if (!res.ok) {
       return { statusCode: res.status, body: JSON.stringify({ error: data.error?.message || "API error" }) };
     }
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "How else can I help you?";
+    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "How can I help you?";
     return {
       statusCode: 200,
       headers: { "Content-Type": "application/json" },
@@ -73,4 +74,3 @@ Receptionist:`;
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
 };
- 

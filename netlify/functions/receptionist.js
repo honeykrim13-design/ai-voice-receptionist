@@ -1,4 +1,3 @@
-
 exports.handler = async function (event) {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: JSON.stringify({ error: "Method not allowed" }) };
@@ -18,34 +17,33 @@ exports.handler = async function (event) {
     const digitsOnly = line.replace(/\+91/g, "").replace(/\D/g, "");
     if (digitsOnly.length === 10) {
       validPhone = digitsOnly;
-    } else if (digitsOnly.length >= 6 && !validPhone) {
+    } else if (digitsOnly.length > 0 && !validPhone) {
       invalidDigits = digitsOnly;
     }
   }
 
-  let phoneStatus = "STATUS: Caller has NOT given a phone number yet. Ask for their 10-digit mobile number.";
+  let phoneRule = "PHONE STATUS: Missing. Ask the caller for their 10-digit Indian mobile number.";
   if (validPhone) {
-    phoneStatus = `STATUS: Caller ALREADY gave a VALID 10-digit mobile number (${validPhone}). DO NOT ask for their phone number again!`;
+    phoneRule = `PHONE STATUS: VERIFIED 10-DIGIT NUMBER (${validPhone}). Do NOT ask for phone again.`;
   } else if (invalidDigits) {
-    phoneStatus = `STATUS: Caller typed ${invalidDigits} (${invalidDigits.length} digits). Politely say that is ${invalidDigits.length} digits and ask for a 10-digit mobile number.`;
+    phoneRule = `PHONE STATUS: INVALID (${invalidDigits} has ONLY ${invalidDigits.length} digits, NOT 10). STOP! Tell the caller they gave ${invalidDigits.length} digits and ask them to repeat/type all 10 digits. FORBIDDEN to output [BOOKED] until a 10-digit number is given!`;
   }
 
   const recentChat = [...(history || []).slice(-8), `Caller: ${message}`].join("\n");
 
-  const systemPrompt = `You are a helpful AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
+  const systemPrompt = `You are a polite, sharp AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
 BUSINESS FACTS:
 - Timings: ${business.timings}
 - Services & Fees: ${business.services}
 - Doctor/Owner: ${business.leadName}
 
-${phoneStatus}
+${phoneRule}
 
-CRITICAL RULES:
-1. Read the Conversation below carefully. NEVER repeat a question the caller already answered!
-2. Keep replies to 1–2 short spoken sentences (NO markdown, NO asterisks, NO emojis). Match caller's language (English or Hinglish).
-3. Check what is still missing out of: [Name, Valid 10-digit Phone, Service, Preferred Time]. Ask ONLY for the next single missing detail.
-4. Once all 4 details are present in the Conversation (and Phone is VALID 10 digits), confirm the booking immediately and end your message with:
-[BOOKED|name=CallerName|phone=${validPhone || "10DigitPhone"}|service=ServiceName|time=PreferredTime]
+STRICT RULES:
+1. NEVER repeat a question already answered in the Conversation.
+2. Reply in 1–2 short spoken sentences (NO markdown, NO asterisks, NO emojis). Match caller's language (English or Hinglish).
+3. You MUST collect all 4 items: [Name, Verified 10-Digit Phone, Service, Preferred Time].
+4. ${validPhone ? `Once Name, Service, and Time are known, confirm warmly and append: [BOOKED|name=CallerName|phone=${validPhone}|service=ServiceName|time=PreferredTime]` : "DO NOT confirm booking or output [BOOKED] yet because a valid 10-digit phone number is still missing!"}
 
 Conversation:
 ${recentChat}
@@ -74,4 +72,7 @@ Receptionist:`;
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
 };
-  
+      
+
+
+    

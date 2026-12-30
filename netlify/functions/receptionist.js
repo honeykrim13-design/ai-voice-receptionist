@@ -1,3 +1,4 @@
+
 exports.handler = async function (event) {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: JSON.stringify({ error: "Method not allowed" }) };
@@ -9,22 +10,45 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "Server API key missing" }) };
   }
 
-  const systemPrompt = `You are a polite, ultra-sharp AI Front-Desk Receptionist for "${business.name}" (${business.type}) located in ${business.city}.
-BUSINESS FACTS (NEVER invent anything outside these facts):
+  const callerLines = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
+  let validPhone = null;
+  let invalidDigits = null;
+
+  for (const line of callerLines) {
+    const digitsOnly = line.replace(/\+91/g, "").replace(/\D/g, "");
+    if (digitsOnly.length === 10) {
+      validPhone = digitsOnly;
+    } else if (digitsOnly.length >= 6 && !validPhone) {
+      invalidDigits = digitsOnly;
+    }
+  }
+
+  let phoneStatus = "STATUS: Caller has NOT given a phone number yet. Ask for their 10-digit mobile number.";
+  if (validPhone) {
+    phoneStatus = `STATUS: Caller ALREADY gave a VALID 10-digit mobile number (${validPhone}). DO NOT ask for their phone number again!`;
+  } else if (invalidDigits) {
+    phoneStatus = `STATUS: Caller typed ${invalidDigits} (${invalidDigits.length} digits). Politely say that is ${invalidDigits.length} digits and ask for a 10-digit mobile number.`;
+  }
+
+  const recentChat = [...(history || []).slice(-8), `Caller: ${message}`].join("\n");
+
+  const systemPrompt = `You are a helpful AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
+BUSINESS FACTS:
 - Timings: ${business.timings}
 - Services & Fees: ${business.services}
 - Doctor/Owner: ${business.leadName}
 
-STRICT RULES:
-1. Reply in 1 to 3 short spoken sentences (NO markdown, NO asterisks, NO bullet points, NO emojis). Match the caller's language (English or simple Hinglish/Hindi).
-2. Always guide the caller toward booking an appointment by asking for their Name, 10-digit Indian Mobile Number, Service, and Preferred Time (one question at a time).
-3. PHONE NUMBER VALIDATION: Count the digits in the caller's phone number (ignore +91 prefix). If it does NOT have exact 10 digits (for example 8, 9, 11, 12, or 13 digits), DO NOT book yet! Politely tell them how many digits they gave and ask for their exact 10-digit mobile number.
-4. Only when you have their Name, an exact 10-digit mobile number, Service, and Preferred Time, confirm the booking warmly and include this exact hidden tag at the very end:
-[BOOKED|name=CallerName|phone=10DigitNumber|service=ServiceName|time=PreferredTime]
+${phoneStatus}
 
-Recent conversation:
-${(history || []).slice(-6).join("\n")}
-Caller: ${message}
+CRITICAL RULES:
+1. Read the Conversation below carefully. NEVER repeat a question the caller already answered!
+2. Keep replies to 1–2 short spoken sentences (NO markdown, NO asterisks, NO emojis). Match caller's language (English or Hinglish).
+3. Check what is still missing out of: [Name, Valid 10-digit Phone, Service, Preferred Time]. Ask ONLY for the next single missing detail.
+4. Once all 4 details are present in the Conversation (and Phone is VALID 10 digits), confirm the booking immediately and end your message with:
+[BOOKED|name=CallerName|phone=${validPhone || "10DigitPhone"}|service=ServiceName|time=PreferredTime]
+
+Conversation:
+${recentChat}
 Receptionist:`;
 
   const base = ["https://generativelanguage", ".", "googleapis", ".", "com"].join("");
@@ -40,7 +64,7 @@ Receptionist:`;
     if (!res.ok) {
       return { statusCode: res.status, body: JSON.stringify({ error: data.error?.message || "API error" }) };
     }
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, could you please repeat that?";
+    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "How else can I help you?";
     return {
       statusCode: 200,
       headers: { "Content-Type": "application/json" },
@@ -50,3 +74,4 @@ Receptionist:`;
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
 };
+  

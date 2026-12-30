@@ -9,7 +9,6 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "Server API key missing" }) };
   }
 
-  // 1. PURE JS CHECK: If user typed/spoke digits that aren't 10 digits (and aren't time/price/class)
   const msgDigits = message.replace(/\+91/g, "").replace(/\D/g, "");
   const isTimeOrClass = /\b(am|pm|o'clock|rs|rupees|₹|class|10th|12th|11th|9th|2bhk|3bhk)\b/i.test(message);
   if (msgDigits.length >= 4 && msgDigits.length !== 10 && !isTimeOrClass) {
@@ -22,7 +21,6 @@ exports.handler = async function (event) {
     };
   }
 
-  // 2. EXTRACT VERIFIED 10-DIGIT PHONE FROM CONVERSATION
   const allCallerMsgs = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
   let verifiedPhone = "";
   for (let i = allCallerMsgs.length - 1; i >= 0; i--) {
@@ -33,13 +31,13 @@ exports.handler = async function (event) {
     }
   }
 
-  // 3. EXTRACT THE LAST QUESTION THE RECEPTIONIST ASKED SO IT NEVER REPEATS IT
   const aiMsgs = (history || []).filter(l => l.startsWith("Receptionist:"));
   const lastAiQuestion = aiMsgs.length ? aiMsgs[aiMsgs.length - 1] : "Receptionist: How can I help you?";
   const recentChat = [...(history || []).slice(-10), `Caller: ${message}`].join("\n");
 
   const systemPrompt = `You are a smart, friendly AI Front-Desk Receptionist for "${business.name}" (${business.type}) in ${business.city}.
 BUSINESS FACTS:
+- Exact Location: ${business.city}
 - Timings: ${business.timings}
 - Services / Courses / Offers & Fees: ${business.services}
 - Owner / Manager / Doctor: ${business.leadName}
@@ -50,14 +48,15 @@ CONTEXT:
 - The caller just replied: "${message}"
 
 STRICT ANTI-REPEAT & BOOKING RULES:
-1. Acknowledge what the caller just answered in 3–5 words, then IMMEDIATELY move to the NEXT step. NEVER ask the same question twice!
-2. Keep your whole reply under 20 words (1–2 short spoken sentences, NO markdown, NO asterisks, NO emojis).
-3. To book an appointment/demo/visit, collect these 4 items one by one:
+1. NEVER say "give your number I will share the exact location" — if asked for location, state ${business.city} directly!
+2. Acknowledge what the caller just answered in 3–5 words, then IMMEDIATELY move to the NEXT step. NEVER ask the same question twice!
+3. Keep your whole reply under 20 words (1–2 short spoken sentences, NO markdown, NO asterisks, NO emojis).
+4. To book an appointment/demo/visit, collect these 4 items one by one:
    Step A: Service / Course / Package they want
    Step B: Preferred Day & Time
    Step C: Caller's Full Name
    Step D: Verified 10-Digit Mobile Number (${verifiedPhone ? "ALREADY COLLECTED: " + verifiedPhone + " - DO NOT ASK AGAIN!" : "STILL MISSING - ASK NOW!"})
-4. ONLY when ALL 4 items (Service/Course, Day & Time, Name, AND Verified 10-Digit Phone) are present in the chat below, confirm the booking warmly and append at the very end:
+5. ONLY when ALL 4 items (Service/Course, Day & Time, Name, AND Verified 10-Digit Phone) are present in the chat below, confirm the booking warmly and append at the very end:
 [BOOKED|name=CallerName|phone=${verifiedPhone}|service=ServiceName|time=PreferredTime]
 
 Full Chat So Far:

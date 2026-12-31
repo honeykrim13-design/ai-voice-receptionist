@@ -9,25 +9,38 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "Server API key missing" }) };
   }
 
-  // 1. PURE JS DIGIT CHECK: Reject only if user entered digits that are NOT 10 digits
+  // 1. REAL INDIAN MOBILE VALIDATION: Must be 10 digits starting with 6, 7, 8, or 9
   const msgDigits = message.replace(/\+91/g, "").replace(/\D/g, "");
   const isNotPhone = /\b(am|pm|o'clock|rs|rupees|₹|class|10th|12th|11th|9th|2bhk|3bhk|room|flat|car|fee|price|cost|time)\b/i.test(message);
-  if (msgDigits.length >= 5 && msgDigits.length !== 10 && !isNotPhone) {
-    return {
-      statusCode: 200,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        reply: `That has ${msgDigits.length} digits. Please share a 10-digit mobile number so I can note it down.`
-      })
-    };
+  const isValidIndianMobile = (num) => /^[6-9]\d{9}$/.test(num);
+
+  if (msgDigits.length >= 5 && !isNotPhone) {
+    if (msgDigits.length !== 10) {
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reply: `That has ${msgDigits.length} digits. Please share a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.`
+        })
+      };
+    }
+    if (!isValidIndianMobile(msgDigits)) {
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reply: `Indian mobile numbers start with 6, 7, 8, or 9. Please share a valid 10-digit mobile number so we can confirm your booking.`
+        })
+      };
+    }
   }
 
-  // 2. EXTRACT VERIFIED 10-DIGIT PHONE FROM CONVERSATION
+  // 2. EXTRACT VERIFIED INDIAN MOBILE NUMBER FROM CONVERSATION
   const allCallerMsgs = [...(history || []).filter(l => l.startsWith("Caller:")), `Caller: ${message}`];
   let verifiedPhone = "";
   for (let i = allCallerMsgs.length - 1; i >= 0; i--) {
     const d = allCallerMsgs[i].replace(/^Caller:\s*/i, "").replace(/\+91/g, "").replace(/\D/g, "");
-    if (d.length === 10) {
+    if (isValidIndianMobile(d)) {
       verifiedPhone = d;
       break;
     }
@@ -41,10 +54,10 @@ BUSINESS FACTS:
 - Timings: ${business.timings}
 - Services / Courses / Properties / Rooms & Prices: ${business.services}
 - Owner / Manager / Doctor: ${business.leadName}
-- Verified 10-Digit Phone Status: ${verifiedPhone ? "VALID AND ACCEPTED (" + verifiedPhone + ")" : "NOT YET PROVIDED"}
+- Verified Indian Mobile Number: ${verifiedPhone ? "VALID AND ACCEPTED (" + verifiedPhone + ")" : "NOT YET PROVIDED"}
 
 CRITICAL BEHAVIOR RULES FOR ALL BUSINESSES:
-1. PHONE NUMBER ACCEPTANCE: ${verifiedPhone ? `The number ${verifiedPhone} is 100% VALID! Accept it immediately, NEVER criticize its starting digit, NEVER say "only has 10 digits", and NEVER ask for the phone number again!` : "If phone number is missing when booking, ask once for a 10-digit mobile number."}
+1. PHONE NUMBER ACCEPTANCE: ${verifiedPhone ? `The Indian mobile number ${verifiedPhone} is 100% VALID! Accept it immediately and NEVER ask for the phone number again!` : "If phone number is missing when booking, ask once for a valid 10-digit Indian mobile number."}
 2. ANSWER EVERY QUESTION FIRST: If the caller asks ANY question (about prices, timings, location, services, facilities, courses, properties, or general info), answer their question directly first!
 3. NEVER REPEAT A QUESTION: Read Full Chat So Far. If the caller already gave their Name, Phone (${verifiedPhone || "not yet"}), Service, or Time anywhere in the chat, NEVER ask for it again!
 4. BOOKING FLOW: When booking, check which of [Name, Valid 10-Digit Phone, Service, Preferred Time] are still missing and ask for ONLY ONE missing item at a time.
